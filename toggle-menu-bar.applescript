@@ -1,46 +1,22 @@
-open location "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension"
+use framework "Foundation"
+use scripting additions
 
-tell application "System Settings" to activate
+set defaults to current application's NSUserDefaults's standardUserDefaults()
+set globalDomain to (defaults's persistentDomainForName:(current application's NSGlobalDomain))'s mutableCopy()
 
-tell application "System Events"
-	tell process "System Settings"
-		set frontmost to true
-		-- Wait for the window to appear
-		repeat until exists window 1
-			delay 0.05
-		end repeat
+set currentVal to (globalDomain's objectForKey:"AppleMenuBarVisibleInFullscreen")
+if currentVal is missing value then
+	set isVisibleInFullscreen to false
+else
+	set isVisibleInFullscreen to currentVal as boolean
+end if
 
-		-- Wait for the inner scroll area to render
-		delay 0.2
+-- Toggle between "Never" (true) and "In Full Screen Only" (false)
+globalDomain's setObject:(not isVisibleInFullscreen) forKey:"AppleMenuBarVisibleInFullscreen"
+globalDomain's setObject:false forKey:"_HIHideMenuBar"
+defaults's setPersistentDomain:globalDomain forName:(current application's NSGlobalDomain)
+defaults's synchronize()
 
-		-- Target the exact popup button from your terminal output
-		set thePopup to pop up button "Automatically hide and show the menu bar" of group 1 of scroll area 1 of group 1 of group 3 of splitter group 1 of group 1 of window 1
-
-		-- Read current value before opening
-		set currentValue to value of thePopup as string
-
-		-- Open the drop-down menu
-		click thePopup
-
-		-- CRITICAL: Wait for the menu animation to finish appearing on screen
-		delay 0.3
-
-		-- Use keyboard arrows to bypass the SwiftUI clicking bug
-		if currentValue contains "Never" then
-			-- Currently at the bottom. Move UP one slot to "In Full Screen Only"
-			key code 126 -- Up Arrow
-			delay 0.1
-			key code 36 -- Return
-		else
-			-- Assume "In Full Screen Only". Move DOWN one slot to "Never"
-			key code 125 -- Down Arrow
-			delay 0.1
-			key code 36 -- Return
-		end if
-
-	end tell
-end tell
-
--- Clean up
-delay 0.2
-tell application "System Settings" to quit
+-- Notify WindowServer / MenuBarAgent immediately
+set dnc to current application's NSDistributedNotificationCenter's defaultCenter()
+dnc's postNotificationName:"AppleInterfaceFullScreenMenuBarVisibilityChangedNotification" object:(missing value) userInfo:(missing value) deliverImmediately:true
